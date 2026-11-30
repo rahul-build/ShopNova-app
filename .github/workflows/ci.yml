@@ -51,6 +51,26 @@ jobs:
       - name: Validate backend Python syntax
         run: python -m compileall -q backend/app
 
+      - name: Trivy filesystem vulnerability scan
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln
+          severity: CRITICAL
+          exit-code: '1'
+
+      - name: Trivy filesystem secret scan
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: secret
+          severity: UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL
+          exit-code: '1'
+          skip-setup-trivy: true
+
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
