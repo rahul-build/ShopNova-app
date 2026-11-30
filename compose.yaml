@@ -1,0 +1,84 @@
+
+services:
+  postgres:
+    image: postgres:18
+    container_name: shopnova-postgres
+    environment:
+      POSTGRES_DB: shopnova
+      POSTGRES_USER: shopnova_user
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - shopnova-postgres-data:/var/lib/postgresql
+      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    networks:
+      - shopnova-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shopnova_user -d shopnova"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1G
+    restart: unless-stopped
+
+  backend:
+    image: shopnova-backend:v1.0.0
+    container_name: shopnova-backend
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: shopnova
+      DB_USER: shopnova_user
+      DB_PASSWORD: ${DB_PASSWORD}
+    ports:
+      - "8000:8000"
+    networks:
+      - shopnova-network
+    depends_on:
+      postgres:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+    restart: unless-stopped
+
+  frontend:
+    image: shopnova-frontend:v1.0.2
+    container_name: shopnova-frontend
+    ports:
+      - "8080:8080"
+    networks:
+      - shopnova-network
+    depends_on:
+      backend:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: unless-stopped
+
+volumes:
+  shopnova-postgres-data:
+
+networks:
+  shopnova-network:
+    driver: bridge
+
