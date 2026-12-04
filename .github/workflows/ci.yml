@@ -69,6 +69,7 @@ jobs:
           severity: UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL
           exit-code: '1'
           skip-setup-trivy: true
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
@@ -126,3 +127,45 @@ jobs:
           docker push rahul569/shopnova-frontend:${{ github.sha }}
           docker push rahul569/shopnova-backend:latest
           docker push rahul569/shopnova-backend:${{ github.sha }}
+
+      - name: Checkout ShopNova GitOps repository
+        if: github.event_name == 'push'
+        uses: actions/checkout@v4
+        with:
+          repository: rahul-build/ShopNova-gitops
+          token: ${{ secrets.GITOPS_TOKEN }}
+          ref: main
+          path: gitops
+
+      - name: Update GitOps image tags
+        if: github.event_name == 'push'
+        working-directory: gitops
+        run: |
+          set -euo pipefail
+
+          backend_file="kubernetes/base/backend/deployment.yaml"
+          frontend_file="kubernetes/base/frontend/deployment.yaml"
+
+          grep -Eq '^[[:space:]]*image:[[:space:]]*rahul569/shopnova-backend:' "$backend_file"
+          grep -Eq '^[[:space:]]*image:[[:space:]]*rahul569/shopnova-frontend:' "$frontend_file"
+
+          sed -E -i "s|(image:[[:space:]]*rahul569/shopnova-backend:).*|\1${GITHUB_SHA}|" "$backend_file"
+          sed -E -i "s|(image:[[:space:]]*rahul569/shopnova-frontend:).*|\1${GITHUB_SHA}|" "$frontend_file"
+
+          git diff --check
+          git diff -- "$backend_file" "$frontend_file"
+
+      - name: Commit and push GitOps changes
+        if: github.event_name == 'push'
+        working-directory: gitops
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          if git diff --quiet; then
+            echo "No GitOps changes to commit."
+          else
+            git add kubernetes/base/backend/deployment.yaml kubernetes/base/frontend/deployment.yaml
+            git commit -m "chore(gitops): update ShopNova image tags"
+            git push origin main
+          fi

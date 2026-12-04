@@ -1,6 +1,6 @@
-
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from prometheus_fastapi_instrumentator import Instrumentator
 
 from app.database import get_db_connection
 from app.routes.products import router as products_router
@@ -42,3 +42,12 @@ def health_ready():
 
 
 app.include_router(products_router)
+
+# Expose application metrics for Prometheus.
+Instrumentator(
+    excluded_handlers=[
+        r"^/metrics$",
+        r"^/health/live$",
+        r"^/health/ready$",
+    ]
+).instrument(app).expose(app, include_in_schema=False)
